@@ -1,0 +1,16 @@
+# Bancos de dados (podem ter usuários e dados de teste: nunca publique)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Programas compilados
+*.exe
+/estoque
+/vitrine
+
+# Logs
+*.log
+
+# Diagramas gerados
+*.svg
