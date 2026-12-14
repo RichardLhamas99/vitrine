@@ -21,13 +21,34 @@ const chaveAmbiente = `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Env
 
 func nomeExe(nome string) string { return nome + ".exe" }
 
-// pastaMaquina é onde tudo fica: C:\ProgramData\GoBibliotecas
-func pastaMaquina() string {
-	base := os.Getenv("ProgramData")
-	if base == "" {
-		base = `C:\ProgramData`
+// pastaMaquina é onde tudo fica: C:\ProgramData\Go (bin\ e mod\).
+// São as pastas do Go para todos os usuários; a vitrine é uma das moradoras.
+func pastaMaquina() string { return filepath.Join(programData(), "Go") }
+
+// pastaAntiga é onde as versões até a v0.1.3 instalavam. É migrada sozinha.
+func pastaAntiga() string { return filepath.Join(programData(), "GoBibliotecas") }
+
+func programData() string {
+	if base := os.Getenv("ProgramData"); base != "" {
+		return base
 	}
-	return filepath.Join(base, "GoBibliotecas")
+	return `C:\ProgramData`
+}
+
+// removerTudo apaga uma pasta mesmo com arquivos "só leitura"
+// (o Go deixa as bibliotecas baixadas assim, de propósito).
+func removerTudo(pasta string) error {
+	filepath.WalkDir(pasta, func(caminho string, d os.DirEntry, err error) error {
+		if err == nil {
+			if d.IsDir() {
+				os.Chmod(caminho, 0o777)
+			} else {
+				os.Chmod(caminho, 0o666)
+			}
+		}
+		return nil
+	})
+	return os.RemoveAll(pasta)
 }
 
 // ---------- Administrador ----------
@@ -57,6 +78,9 @@ func comoAdministrador(o opcoes, tarefa func(opcoes) error) error {
 	}
 	if o.desinstalar {
 		args = append(args, "--desinstalar")
+	}
+	if o.tudo {
+		args = append(args, "--tudo")
 	}
 	fmt.Println("\nPara instalar para todos os usuários, o Windows vai pedir permissão de administrador.")
 	fmt.Println("Aceite na janela que aparecer. A instalação continua numa janela nova; acompanhe por lá.")
@@ -163,13 +187,13 @@ func instalarMaquina(o opcoes) error {
 		proxy = "file:///" + filepath.ToSlash(filepath.Join(o.cacheUser, "cache", "download")) + "," + proxy
 	}
 	env := ambiente(map[string]string{"GOBIN": bin, "GOMODCACHE": mod, "GOPROXY": proxy})
-	fmt.Println("[1/4] Baixando e compilando a vitrine e as dependências...")
+	fmt.Println("[1/5] Baixando e compilando a vitrine e as dependências...")
 	if err := goInstall(o.goExe, o.versao, env); err != nil {
 		return err
 	}
 
 	// 2. Variáveis da máquina: todo usuário passa a usar essa pasta.
-	fmt.Println("[2/4] Configurando as variáveis de ambiente da máquina (GOBIN e GOMODCACHE)...")
+	fmt.Println("[2/5] Configurando as variáveis de ambiente da máquina (GOBIN e GOMODCACHE)...")
 	if err := regGravar("GOBIN", "REG_SZ", bin); err != nil {
 		return err
 	}
@@ -178,14 +202,24 @@ func instalarMaquina(o opcoes) error {
 	}
 
 	// 3. PATH da máquina: para o comando "vitrine" funcionar em qualquer terminal.
-	fmt.Println("[3/4] Colocando a pasta bin no PATH da máquina...")
+	fmt.Println("[3/5] Colocando a pasta bin no PATH da máquina...")
 	if err := pathAdicionar(bin); err != nil {
 		return err
 	}
 	avisarWindows()
 
-	// 4. Remove a cópia antiga do usuário (se existir), para não ficar duplicado.
-	fmt.Println("[4/4] Removendo cópia antiga só do usuário, se existir...")
+	// 4. Migra a instalação antiga (C:\ProgramData\GoBibliotecas), se existir.
+	fmt.Println("[4/5] Removendo a instalação antiga (GoBibliotecas), se existir...")
+	if antiga := pastaAntiga(); existe(antiga) {
+		if err := removerTudo(antiga); err != nil {
+			fmt.Printf("      Aviso: não consegui apagar %s por completo (%v). Pode apagar à mão depois.\n", antiga, err)
+		}
+		pathRemover(filepath.Join(antiga, "bin"))
+		avisarWindows()
+	}
+
+	// 5. Remove a cópia antiga do usuário (se existir), para não ficar duplicado.
+	fmt.Println("[5/5] Removendo cópia antiga só do usuário, se existir...")
 	if o.binUsuario != "" {
 		antigo := filepath.Join(o.binUsuario, "vitrine.exe")
 		for i := 0; i < 5; i++ {
@@ -199,9 +233,9 @@ func instalarMaquina(o opcoes) error {
 	fmt.Printf(`
 Pronto! A vitrine %s está instalada para todos os usuários.
 
-  Tudo numa pasta só:  %s
-    bin\   o comando vitrine.exe
-    mod\   a biblioteca, o SQLite e as dependências
+  Pasta do Go para todos os usuários:  %s
+    bin\   o comando vitrine.exe (e outros comandos Go que forem instalados)
+    mod\   a vitrine, o SQLite e as dependências (e outras bibliotecas Go)
 
   Variáveis da máquina:  GOBIN=%s
                          GOMODCACHE=%s
@@ -214,28 +248,61 @@ Feche e abra o terminal e confira com:  vitrine versao
 
 // ---------- Desinstalar da máquina ----------
 
+// desinstalarMaquina remove só a vitrine (o comando e a biblioteca).
+// Com --tudo, remove a pasta C:\ProgramData\Go inteira e as variáveis.
 func desinstalarMaquina(o opcoes) error {
 	base := pastaMaquina()
 	bin := filepath.Join(base, "bin")
 	mod := filepath.Join(base, "mod")
-	fmt.Printf("\nRemovendo a vitrine da máquina (%s)...\n\n", base)
 
-	// O Go deixa os arquivos das bibliotecas só leitura; o "go clean" sabe apagar.
-	limpar := exec.Command(o.goExe, "clean", "-modcache")
-	limpar.Env = ambiente(map[string]string{"GOMODCACHE": mod})
-	limpar.Stdout, limpar.Stderr = os.Stdout, os.Stderr
-	limpar.Run()
-	if err := os.RemoveAll(base); err != nil {
-		return fmt.Errorf("não consegui apagar %s (a vitrine está rodando? feche-a e tente de novo): %w", base, err)
+	if o.tudo {
+		fmt.Printf("\nRemovendo TUDO da pasta do Go para todos os usuários (%s)...\n\n", base)
+		for _, pasta := range []string{base, pastaAntiga()} {
+			if existe(pasta) {
+				if err := removerTudo(pasta); err != nil {
+					return fmt.Errorf("não consegui apagar %s (algum programa Go está rodando? feche-o e tente de novo): %w", pasta, err)
+				}
+			}
+		}
+		regApagar("GOBIN")
+		regApagar("GOMODCACHE")
+		pathRemover(bin)
+		pathRemover(filepath.Join(pastaAntiga(), "bin"))
+		avisarWindows()
+		fmt.Printf("Pronto! Removidos: a pasta %s, as variáveis GOBIN e GOMODCACHE da máquina e a entrada no PATH.\n", base)
+		return nil
 	}
-	regApagar("GOBIN")
-	regApagar("GOMODCACHE")
-	if err := pathRemover(bin); err != nil {
-		return err
+
+	fmt.Println("\nRemovendo a vitrine da máquina...")
+	exe := filepath.Join(bin, "vitrine.exe")
+	if err := os.Remove(exe); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("não consegui apagar %s (a vitrine está rodando? feche-a e tente de novo): %w", exe, err)
 	}
-	avisarWindows()
-	fmt.Printf("Pronto! Removidos: a pasta %s, as variáveis GOBIN e GOMODCACHE da máquina e a entrada no PATH.\n", base)
+	// O Go guarda o nome com "!" antes das letras maiúsculas: RichardLhamas99 -> !richard!lhamas99
+	dono := filepath.Join("github.com", "!richard!lhamas99")
+	for _, pasta := range []string{
+		filepath.Join(mod, dono),
+		filepath.Join(mod, "cache", "download", dono),
+	} {
+		if err := removerTudo(pasta); err != nil {
+			return fmt.Errorf("não consegui apagar %s: %w", pasta, err)
+		}
+	}
+	fmt.Printf(`
+Pronto! A vitrine foi removida:
+  - o comando %s
+  - a biblioteca em %s
+
+Ficaram as outras bibliotecas (como o SQLite), que outros projetos Go podem usar,
+e as configurações do Go para todos os usuários (GOBIN, GOMODCACHE e PATH).
+Para remover tudo isso também:  ... cmd/instalar@latest --desinstalar --tudo
+`, exe, filepath.Join(mod, dono))
 	return nil
+}
+
+func existe(caminho string) bool {
+	_, err := os.Stat(caminho)
+	return err == nil
 }
 
 // ---------- Registro do Windows (via reg.exe, que já vem no Windows) ----------

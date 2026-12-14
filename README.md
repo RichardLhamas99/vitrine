@@ -29,13 +29,16 @@ Por padrão, isso instala a vitrine **para todos os usuários do computador**
 (o Windows pede permissão de administrador) e baixa **todas as dependências** (o SQLite e as peças dele),
 com as versões travadas no `go.sum`. Depois disso, criar e rodar projetos funciona **sem internet**.
 
-No Windows, tudo fica numa pasta só:
+No Windows, tudo fica na pasta do Go para todos os usuários:
 
 ```
-C:\ProgramData\GoBibliotecas\
+C:\ProgramData\Go\
 ├── bin\    o comando vitrine.exe
 └── mod\    a biblioteca, o SQLite e as dependências
 ```
+
+Essas são as pastas do Go da máquina (`GOBIN` e `GOMODCACHE`): outras bibliotecas e comandos Go
+que você usar também vão morar ali. A vitrine é uma das moradoras.
 
 Feche e abra o terminal de novo e confira com `vitrine versao`.
 
@@ -44,7 +47,8 @@ Feche e abra o terminal de novo e confira com `vitrine versao`.
 | Instalar para todos os usuários (padrão) | `go run github.com/RichardLhamas99/vitrine/cmd/instalar@latest` |
 | Instalar só para mim (sem administrador) | `go run github.com/RichardLhamas99/vitrine/cmd/instalar@latest --usuario` |
 | Atualizar | o mesmo comando de instalar, de novo |
-| Desinstalar | o mesmo comando, com `--desinstalar` (e `--usuario`, se instalou só para você) |
+| Desinstalar só a vitrine | o mesmo comando, com `--desinstalar` (e `--usuario`, se instalou só para você) |
+| Desinstalar tudo, incluindo a pasta `C:\ProgramData\Go` | o mesmo comando, com `--desinstalar --tudo` |
 
 (O jeito tradicional do Go também funciona, só para o seu usuário:
 `go install github.com/RichardLhamas99/vitrine/cmd/vitrine@latest`.)

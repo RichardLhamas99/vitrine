@@ -6,7 +6,7 @@ package vitrine
 import "embed"
 
 // Versao da biblioteca.
-const Versao = "0.1.3"
+const Versao = "0.1.4"
 
 // Modulo é o endereço da biblioteca (o nome usado nos import).
 const Modulo = "github.com/RichardLhamas99/vitrine"

@@ -4,7 +4,9 @@
 //	go run github.com/RichardLhamas99/vitrine/cmd/instalar@latest --usuario    só para você
 //	go run github.com/RichardLhamas99/vitrine/cmd/instalar@latest --desinstalar
 //
-// Para todos os usuários, tudo fica numa pasta só: C:\ProgramData\GoBibliotecas
+//	go run github.com/RichardLhamas99/vitrine/cmd/instalar@latest --desinstalar --tudo
+//
+// Para todos os usuários, tudo fica na pasta do Go da máquina: C:\ProgramData\Go
 // (bin\ com o comando vitrine e mod\ com a biblioteca e as dependências).
 package main
 
@@ -24,6 +26,7 @@ const modulo = "github.com/RichardLhamas99/vitrine"
 type opcoes struct {
 	usuario     bool   // instalar só para quem está usando
 	desinstalar bool   // desfazer a instalação
+	tudo        bool   // ao desinstalar, remover também a pasta do Go da máquina inteira
 	elevado     bool   // uso interno: já é a cópia rodando como administrador
 	goExe       string // uso interno: caminho do go, passado para a cópia administradora
 	versao      string // qual versão da vitrine instalar
@@ -36,6 +39,7 @@ func main() {
 	flag.BoolVar(&o.usuario, "usuario", false, "instala só para o seu usuário (sem administrador)")
 	flag.BoolVar(&o.usuario, "user", false, "o mesmo que --usuario")
 	flag.BoolVar(&o.desinstalar, "desinstalar", false, "remove a vitrine")
+	flag.BoolVar(&o.tudo, "tudo", false, "com --desinstalar: remove também a pasta C:\\ProgramData\\Go inteira e as variáveis")
 	flag.BoolVar(&o.elevado, "elevado", false, "uso interno")
 	flag.StringVar(&o.goExe, "go", "", "uso interno")
 	flag.StringVar(&o.versao, "versao", "", "versão da vitrine (padrão: a mesma deste instalador)")
